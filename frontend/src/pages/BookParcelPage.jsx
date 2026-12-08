@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { API_URL } from "../config/api";
@@ -15,9 +15,42 @@ function BookParcelPage() {
     serviceType: "standard",
   });
 
+  const [hubs, setHubs] = useState([]);
+  const [hubsLoading, setHubsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchHubs = async () => {
+      try {
+        const response = await fetch(`${API_URL}/api/v1/hubs`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error("Unable to load hubs.");
+        }
+        const data = await response.json();
+        setHubs(data.hubs || []);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setError("Unable to load origin hubs. Please try again.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setHubsLoading(false);
+        }
+      }
+    };
+
+    fetchHubs();
+
+    return () => {
+      controller.abort();
+    };
+  }, []);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -111,15 +144,25 @@ function BookParcelPage() {
           <form onSubmit={handleSubmit}>
             <div className="form-row">
               <div className="form-group">
-                <label htmlFor="originHubId">Origin Hub ID</label>
-                <input
+                <label htmlFor="originHubId">Origin Hub</label>
+                <select
                   id="originHubId"
                   name="originHubId"
-                  placeholder="Enter origin hub ID"
                   value={form.originHubId}
                   onChange={handleChange}
+                  disabled={hubsLoading}
                   required
-                />
+                >
+                  <option value="">
+                    {hubsLoading ? "Loading hubs..." : "Select origin hub"}
+                  </option>
+                  {hubs.map((hub) => (
+                    <option key={hub._id} value={hub._id}>
+                      {hub.name} ({hub.city})
+                      {hub.isOperational ? "" : " - Unavailable"}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="form-group">
