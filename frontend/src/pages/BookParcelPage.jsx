@@ -1,17 +1,21 @@
 
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { API_URL } from "../config/api";
 
 function BookParcelPage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
 
   const [form, setForm] = useState({
-    originHub: "",
+    originHubId: "",
     destinationCity: "",
     weightKg: "",
     serviceType: "standard",
   });
 
+  const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -19,6 +23,7 @@ function BookParcelPage() {
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
+  // Derive live estimated charge during render (authoritative charge is computed by backend)
   const numericWeight = Number(form.weightKg);
   const baseCharge = numericWeight > 0 ? 50 + 20 * numericWeight : 0;
   const estimatedCharge = Math.round(
@@ -27,43 +32,63 @@ function BookParcelPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) {
+      return;
+    }
+
     setMessage("");
     setError("");
+    setSubmitting(true);
 
     try {
-      const response = await fetch(
-        "http://localhost:5000/api/v1/parcels",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            ...form,
-            weightKg: Number(form.weightKg),
-          }),
-        }
-      );
+      const response = await fetch(`${API_URL}/api/v1/parcels`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          originHubId: form.originHubId.trim(),
+          destinationCity: form.destinationCity.trim(),
+          weightKg: Number(form.weightKg),
+          serviceType: form.serviceType,
+        }),
+      });
 
-      const data = await response.json();
+      if (response.status === 401) {
+        logout();
+        navigate("/", { replace: true });
+        return;
+      }
+
+      let data = {};
+      try {
+        data = await response.json();
+      } catch {
+        data = {};
+      }
 
       if (!response.ok) {
         throw new Error(data.message || "Parcel booking failed");
       }
 
-      setMessage(
-        `Parcel booked! Tracking ID: ${data.parcel.trackingId}`
-      );
+      const trackingId = data.parcel?.trackingId || data.trackingId;
+      if (!trackingId) {
+        throw new Error("Booking response did not include a tracking ID.");
+      }
+
+      setMessage(`Parcel booked! Tracking ID: ${trackingId}`);
 
       setForm({
-        originHub: "",
+        originHubId: "",
         destinationCity: "",
         weightKg: "",
         serviceType: "standard",
       });
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Unable to book parcel. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -86,12 +111,12 @@ function BookParcelPage() {
           <form onSubmit={handleSubmit}>
             <div className="form-row">
               <div className="form-group">
-                <label htmlFor="originHub">Origin Hub</label>
+                <label htmlFor="originHubId">Origin Hub ID</label>
                 <input
-                  id="originHub"
-                  name="originHub"
-                  placeholder="Enter origin hub"
-                  value={form.originHub}
+                  id="originHubId"
+                  name="originHubId"
+                  placeholder="Enter origin hub ID"
+                  value={form.originHubId}
                   onChange={handleChange}
                   required
                 />
@@ -140,8 +165,12 @@ function BookParcelPage() {
               </div>
             </div>
 
-            <button type="submit" className="booking-submit">
-              Book Parcel →
+            <button
+              type="submit"
+              className="booking-submit"
+              disabled={submitting}
+            >
+              {submitting ? "Booking Parcel..." : "Book Parcel →"}
             </button>
           </form>
 

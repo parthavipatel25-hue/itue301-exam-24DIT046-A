@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { API_URL } from "../config/api";
 
 function LoginPage() {
   const [email, setEmail] = useState("");
@@ -17,7 +18,7 @@ function LoginPage() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/v1/auth/login",
+        `${API_URL}/api/v1/auth/login`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
